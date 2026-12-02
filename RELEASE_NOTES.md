@@ -1,3 +1,4 @@
-# r-dlp 0.2.3 - H.264 MP4 video stream resolution
+# r-dlp 0.2.4 - Glyph error codes in every answer
 
-- Added `Resolver::resolve_video`, the `--video [--max-height N] [--get-url]` CLI mode, and `{"kind":"video","max_height":...}` requests in `r-dlp serve` (with `"capabilities":["audio","video"]`) to resolve playable H.264 MP4 video streams and matching AAC audio in a single YouTube player call.
+- Every error answer in `r-dlp serve` now includes a stable `code` field (`GX-RDLP-NNN`), and the CLI prints the code next to the message, so the app and the companion can show the same short code the docs explain.
+- The new `error_code()` helper maps resolver, network, JSON and argument failures to their code.

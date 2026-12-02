@@ -9,6 +9,65 @@ use std::{
 };
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
+
+/// Maps any r-dlp error to its canonical `GX-RDLP-NNN` error code.
+pub fn error_code(error: &Error) -> &'static str {
+    if error.downcast_ref::<reqwest::Error>().is_some()
+        || error.downcast_ref::<std::io::Error>().is_some()
+    {
+        return "GX-RDLP-013";
+    }
+    if error.downcast_ref::<serde_json::Error>().is_some() {
+        return "GX-RDLP-011";
+    }
+    let msg = error.to_string();
+    if msg == "Invalid JSON" {
+        "GX-RDLP-001"
+    } else if msg == "Invalid request frame" {
+        "GX-RDLP-002"
+    } else if msg.starts_with("Expected HTTPS YouTube URL")
+        || msg.starts_with("Expected a YouTube video ID")
+    {
+        "GX-RDLP-003"
+    } else if msg == "Resolution deadline exceeded" {
+        "GX-RDLP-004"
+    } else if msg.starts_with("Unavailable:") {
+        "GX-RDLP-005"
+    } else if msg == "Live content is not supported" {
+        "GX-RDLP-006"
+    } else if msg == "No direct formats"
+        || msg.starts_with("No compatible direct audio")
+        || msg == "Missing URL"
+        || msg == "Missing format ID"
+    {
+        "GX-RDLP-007"
+    } else if msg == "No compatible direct MP4 video stream" {
+        "GX-RDLP-008"
+    } else if msg == "Mismatched player video" {
+        "GX-RDLP-009"
+    } else if msg == "No anonymous visitor context"
+        || msg == "Missing visitor value"
+        || msg == "No service-worker data"
+        || msg == "No visitor in service-worker data"
+        || msg == "Invalid visitor context"
+    {
+        "GX-RDLP-010"
+    } else if msg == "Player response too large" || msg == "Invalid audio host" {
+        "GX-RDLP-011"
+    } else if msg == "Expected partial media response" || msg == "Incomplete media probe" {
+        "GX-RDLP-012"
+    } else if msg == "Invalid resolution budget"
+        || msg == "Missing value for --max-height"
+        || msg == "Invalid --max-height"
+        || msg == "Missing VIDEO"
+        || msg.starts_with("Unsupported arguments")
+    {
+        "GX-RDLP-014"
+    } else {
+        "GX-RDLP-015"
+    }
+}
+
 pub const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
 
 #[derive(Debug, Serialize)]
@@ -747,5 +806,29 @@ mod tests {
         let sd = select_video("dQw4w9WgXcQ", Some(360), &info).unwrap();
         assert_eq!(sd.height, 360);
         assert_eq!(sd.url, "https://a.googlevideo.com/v360");
+    }
+
+    #[test]
+    fn maps_errors_to_gx_rdlp_codes() {
+        let cases: &[(&str, &str)] = &[
+            ("Invalid JSON", "GX-RDLP-001"),
+            ("Invalid request frame", "GX-RDLP-002"),
+            ("Expected a YouTube video ID or URL", "GX-RDLP-003"),
+            ("Resolution deadline exceeded", "GX-RDLP-004"),
+            ("Unavailable: Video unavailable", "GX-RDLP-005"),
+            ("Live content is not supported", "GX-RDLP-006"),
+            ("No compatible direct audio; use yt-dlp fallback", "GX-RDLP-007"),
+            ("No compatible direct MP4 video stream", "GX-RDLP-008"),
+            ("Mismatched player video", "GX-RDLP-009"),
+            ("No anonymous visitor context", "GX-RDLP-010"),
+            ("Player response too large", "GX-RDLP-011"),
+            ("Incomplete media probe", "GX-RDLP-012"),
+            ("Invalid resolution budget", "GX-RDLP-014"),
+            ("Visitor state poisoned", "GX-RDLP-015"),
+        ];
+        for (msg, expected) in cases {
+            let err: Error = (*msg).into();
+            assert_eq!(error_code(&err), *expected, "for {msg}");
+        }
     }
 }

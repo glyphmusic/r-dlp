@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.2.4 - 2026-12-02
+
+### Added
+
+- **Glyph error codes**: every error answer in `r-dlp serve` now carries a stable `code` field (`GX-RDLP-NNN`), and the CLI prints the code next to the message. The new `error_code()` helper maps resolver, network, JSON and argument failures to one of them, so the app and the companion can show the same short code the docs explain.
+
 ## 0.2.3 - 2026-11-22
 
 ### Added

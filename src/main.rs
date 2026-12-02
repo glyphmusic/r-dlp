@@ -1,10 +1,10 @@
-use r_dlp::{Error, Resolver};
+use r_dlp::{Error, Resolver, error_code};
 use serde_json::json;
 use std::io::{self, BufRead, Write};
 
 fn main() {
     if let Err(error) = run() {
-        eprintln!("r-dlp: {error}");
+        eprintln!("r-dlp: {error} ({})", error_code(&error));
         std::process::exit(1);
     }
 }
@@ -47,7 +47,7 @@ fn run() -> Result<(), Error> {
             let request: serde_json::Value = match serde_json::from_slice(&line) {
                 Ok(request) => request,
                 Err(_) => {
-                    println!("{}", json!({"error":"Invalid JSON"}));
+                    println!("{}", json!({"error":"Invalid JSON","code":"GX-RDLP-001"}));
                     io::stdout().flush()?;
                     continue;
                 }
@@ -58,12 +58,12 @@ fn run() -> Result<(), Error> {
                 let max_h = request["max_height"].as_u64().map(|n| n.min(2160) as u32);
                 match resolver.resolve_video(id, max_h) {
                     Ok(video) => serde_json::to_value(video)?,
-                    Err(error) => json!({"kind":"video","id":id,"error":error.to_string()}),
+                    Err(error) => json!({"kind":"video","id":id,"error":error.to_string(),"code":error_code(&error)}),
                 }
             } else {
                 match resolver.resolve(id) {
                     Ok(audio) => serde_json::to_value(audio)?,
-                    Err(error) => json!({"id":id,"error":error.to_string()}),
+                    Err(error) => json!({"id":id,"error":error.to_string(),"code":error_code(&error)}),
                 }
             };
             println!("{result}");
