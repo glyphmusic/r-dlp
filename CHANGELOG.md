@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 - 2026-12-09
+
+### Added
+
+- **Surround check (`Resolver::surround_channels`, `r-dlp serve` kind `surround`)**: answers how many channels the video's best 5.1 / 7.1 AAC-LC stream has (2 = stereo only) with one player call, no stream URL needed. `serve` now advertises `"capabilities":["audio","video","surround"]`. Glyph's spatial check uses it instead of a full yt-dlp dump, which took seconds per video.
+
+### Fixed
+
+- `resolve_surround` never found a 5.1 stream: the player client used for normal audio does not list multichannel streams. Surround lookups now ask as the Android VR client, which does.
+
 ## 0.2.5 - 2026-12-09
 
 ### Added

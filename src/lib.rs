@@ -68,6 +68,17 @@ pub fn error_code(error: &Error) -> &'static str {
     }
 }
 
+/// Only the Android VR client lists the multichannel (5.1 / 7.1) streams;
+/// the visionOS client used for ordinary audio leaves them out.
+const ANDROID_VR_USER_AGENT: &str = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
+
+/// Which YouTube player client a request poses as.
+#[derive(Clone, Copy)]
+enum PlayerClient {
+    VisionOs,
+    AndroidVr,
+}
+
 pub const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
 
 #[derive(Debug, Serialize)]
@@ -163,12 +174,33 @@ impl Resolver {
     pub fn resolve_surround_with_timeout(&self, input: &str, timeout: Duration) -> Result<Audio, Error> {
         let (id, info) = self.fetch_player_at(
             input,
+            PlayerClient::AndroidVr,
             timeout,
             "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
             "https://www.youtube.com/sw.js_data",
             "https://www.youtube.com/watch",
         )?;
         select_audio_with(&id, &info, true)
+    }
+
+    /// Channels of the video's best multichannel AAC-LC stream (2 when it has
+    /// only stereo). Reads the player answer only: no stream URL is needed, so
+    /// this also works for videos whose URLs are ciphered. One player call,
+    /// far faster than a full yt-dlp dump.
+    pub fn surround_channels(&self, input: &str) -> Result<u32, Error> {
+        self.surround_channels_with_timeout(input, Duration::from_secs(8))
+    }
+
+    pub fn surround_channels_with_timeout(&self, input: &str, timeout: Duration) -> Result<u32, Error> {
+        let (id, info) = self.fetch_player_at(
+            input,
+            PlayerClient::AndroidVr,
+            timeout,
+            "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            "https://www.youtube.com/sw.js_data",
+            "https://www.youtube.com/watch",
+        )?;
+        surround_channels_of(&id, &info)
     }
 
     /// Resolve playable H.264 MP4 video stream(s) + matching AAC audio in one
@@ -196,6 +228,7 @@ impl Resolver {
     fn fetch_player_at(
         &self,
         input: &str,
+        client: PlayerClient,
         timeout: Duration,
         player_url: &str,
         sw_url: &str,
@@ -210,13 +243,13 @@ impl Resolver {
             .lock()
             .map_err(|_| "Visitor state poisoned")?
             .clone();
-        let mut info = self.player(&id, visitor.as_deref(), deadline, player_url)?;
+        let mut info = self.player(&id, client, visitor.as_deref(), deadline, player_url)?;
         // Some videos require an anonymous visitor context. Bootstrap it only
         // when needed, retain it in memory, and retry once. No user cookies.
         if info["playabilityStatus"]["status"].as_str() == Some("LOGIN_REQUIRED") {
             let visitor = self.bootstrap_visitor(&id, deadline, sw_url, watch_url)?;
             *self.visitor.lock().map_err(|_| "Visitor state poisoned")? = Some(visitor.clone());
-            info = self.player(&id, Some(&visitor), deadline, player_url)?;
+            info = self.player(&id, client, Some(&visitor), deadline, player_url)?;
         }
         remaining(deadline)?;
         Ok((id, info))
@@ -230,7 +263,7 @@ impl Resolver {
         sw_url: &str,
         watch_url: &str,
     ) -> Result<Audio, Error> {
-        let (id, info) = self.fetch_player_at(input, timeout, player_url, sw_url, watch_url)?;
+        let (id, info) = self.fetch_player_at(input, PlayerClient::VisionOs, timeout, player_url, sw_url, watch_url)?;
         select_audio(&id, &info)
     }
 
@@ -243,7 +276,7 @@ impl Resolver {
         sw_url: &str,
         watch_url: &str,
     ) -> Result<Video, Error> {
-        let (id, info) = self.fetch_player_at(input, timeout, player_url, sw_url, watch_url)?;
+        let (id, info) = self.fetch_player_at(input, PlayerClient::VisionOs, timeout, player_url, sw_url, watch_url)?;
         select_video(&id, max_height, &info)
     }
 
@@ -292,21 +325,41 @@ impl Resolver {
     fn player(
         &self,
         id: &str,
+        kind: PlayerClient,
         visitor: Option<&str>,
         deadline: Instant,
         endpoint: &str,
     ) -> Result<Value, Error> {
-        let mut client = json!({
-            "clientName":"VISIONOS", "clientVersion":"1.02",
-            "deviceMake":"Apple", "deviceModel":"RealityDevice17,1",
-            "osName":"visionOS", "osVersion":"26.5.23O471", "hl":"en", "gl":"US",
-            "userAgent":USER_AGENT
-        });
+        let (mut client, name, version, agent) = match kind {
+            PlayerClient::VisionOs => (
+                json!({
+                    "clientName":"VISIONOS", "clientVersion":"1.02",
+                    "deviceMake":"Apple", "deviceModel":"RealityDevice17,1",
+                    "osName":"visionOS", "osVersion":"26.5.23O471", "hl":"en", "gl":"US",
+                    "userAgent":USER_AGENT
+                }),
+                "101",
+                "1.02",
+                USER_AGENT,
+            ),
+            PlayerClient::AndroidVr => (
+                json!({
+                    "clientName":"ANDROID_VR", "clientVersion":"1.65.10",
+                    "deviceMake":"Oculus", "deviceModel":"Quest 3", "androidSdkVersion":32,
+                    "osName":"Android", "osVersion":"12L", "hl":"en", "gl":"US",
+                    "userAgent":ANDROID_VR_USER_AGENT
+                }),
+                "28",
+                "1.65.10",
+                ANDROID_VR_USER_AGENT,
+            ),
+        };
         let mut request = self
             .client
             .post(endpoint)
-            .header("X-Youtube-Client-Name", "101")
-            .header("X-Youtube-Client-Version", "1.02")
+            .header("User-Agent", agent)
+            .header("X-Youtube-Client-Name", name)
+            .header("X-Youtube-Client-Version", version)
             .header("Origin", "https://www.youtube.com");
         if let Some(visitor) = visitor {
             client["visitorData"] = json!(visitor);
@@ -449,6 +502,40 @@ fn select_audio(id: &str, info: &Value) -> Result<Audio, Error> {
 
 fn audio_channels(format: &Value) -> u32 {
     format["audioChannels"].as_u64().unwrap_or(2) as u32
+}
+
+/// Highest channel count of a default-track, DRM-free AAC-LC audio stream
+/// with more than two channels; 2 when there is none.
+fn surround_channels_of(id: &str, info: &Value) -> Result<u32, Error> {
+    if info["playabilityStatus"]["status"].as_str() != Some("OK") {
+        return Err(format!(
+            "Unavailable: {}",
+            info["playabilityStatus"]["reason"]
+                .as_str()
+                .unwrap_or("Player rejected video")
+        )
+        .into());
+    }
+    if info["videoDetails"]["videoId"].as_str() != Some(id) {
+        return Err("Mismatched player video".into());
+    }
+    let formats = info["streamingData"]["adaptiveFormats"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    Ok(formats
+        .iter()
+        .filter(|f| {
+            let mime = f["mimeType"].as_str().unwrap_or("");
+            !f["drmFamilies"].is_array()
+                && mime.starts_with("audio/mp4;")
+                && mime.contains("mp4a.40.2")
+                && f["audioTrack"]["audioIsDefault"].as_bool() != Some(false)
+                && (3..=16).contains(&audio_channels(f))
+        })
+        .map(audio_channels)
+        .max()
+        .unwrap_or(2))
 }
 
 /// `surround`: only multichannel AAC-LC streams (what common decoders play);
@@ -832,6 +919,15 @@ mod tests {
         let mut only_stereo = info.clone();
         only_stereo["streamingData"]["adaptiveFormats"] = json!([info["streamingData"]["adaptiveFormats"][0]]);
         assert!(select_audio_with("dQw4w9WgXcQ", &only_stereo, true).is_err());
+        assert_eq!(surround_channels_of("dQw4w9WgXcQ", &info).unwrap(), 6);
+        assert_eq!(surround_channels_of("dQw4w9WgXcQ", &only_stereo).unwrap(), 2);
+        let mut ciphered = info.clone();
+        ciphered["streamingData"]["adaptiveFormats"][2]["url"] = Value::Null;
+        ciphered["streamingData"]["adaptiveFormats"][2]["signatureCipher"] = json!("s=x");
+        assert_eq!(surround_channels_of("dQw4w9WgXcQ", &ciphered).unwrap(), 6);
+        let mut gone = info.clone();
+        gone["playabilityStatus"]["status"] = json!("ERROR");
+        assert!(surround_channels_of("dQw4w9WgXcQ", &gone).is_err());
     }
 
     #[test]

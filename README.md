@@ -23,12 +23,14 @@ r-dlp serve                       # persistent JSON-lines stdin/stdout
 r-dlp serve --warmup              # prime YouTube connection + visitor context
 ```
 
-`serve` immediately emits `{"ready":true,"version":"0.1.1"}`. With `--warmup`,
+`serve` immediately emits `{"ready":true,"version":"0.3.0","capabilities":["audio","video","surround"]}`. With `--warmup`,
 it first makes a best-effort player resolution (at most four seconds), discards
 the signed URL, and retains the HTTP connection and any visitor context. A failed
 warmup is reported only on stderr and does not prevent readiness. Send one
 `{"id":"dQw4w9WgXcQ"}` line per request; each response contains the same ID
-and either `url` plus metadata or `error`. A process handles requests serially;
+and either `url` plus metadata or `error`. `{"id":"...","kind":"surround"}`
+answers `{"kind":"surround","id":"...","channels":6}` (2 = stereo only): one
+player call that tells whether the video has a 5.1 / 7.1 stream. A process handles requests serially;
 start several for concurrent extraction. Closing stdin shuts it down.
 
 The library's `Resolver::new()` creates a reusable HTTP client; call

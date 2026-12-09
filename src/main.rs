@@ -16,7 +16,7 @@ fn run() -> Result<(), Error> {
     }
     if args.is_empty() || args == ["--help"] {
         println!(
-            "r-dlp [--get-url | --verify | --video [--max-height N] [--get-url]] VIDEO\nr-dlp serve [--warmup]   # newline JSON {{\"id\":\"VIDEO_ID\",\"kind\":\"audio|video\",\"max_height\":720}} on stdin"
+            "r-dlp [--get-url | --verify | --video [--max-height N] [--get-url]] VIDEO\nr-dlp serve [--warmup]   # newline JSON {{\"id\":\"VIDEO_ID\",\"kind\":\"audio|video|surround\",\"max_height\":720}} on stdin"
         );
         return Ok(());
     }
@@ -29,7 +29,7 @@ fn run() -> Result<(), Error> {
         }
         println!(
             "{}",
-            json!({"ready":true,"version":env!("CARGO_PKG_VERSION"),"capabilities":["audio","video"]})
+            json!({"ready":true,"version":env!("CARGO_PKG_VERSION"),"capabilities":["audio","video","surround"]})
         );
         io::stdout().flush()?;
         let mut input = io::stdin().lock();
@@ -54,7 +54,12 @@ fn run() -> Result<(), Error> {
             };
             let id = request["id"].as_str().unwrap_or("");
             let is_video = request["kind"].as_str() == Some("video");
-            let result = if is_video {
+            let result = if request["kind"].as_str() == Some("surround") {
+                match resolver.surround_channels(id) {
+                    Ok(channels) => json!({"kind":"surround","id":id,"channels":channels}),
+                    Err(error) => json!({"kind":"surround","id":id,"error":error.to_string(),"code":error_code(&error)}),
+                }
+            } else if is_video {
                 let max_h = request["max_height"].as_u64().map(|n| n.min(2160) as u32);
                 match resolver.resolve_video(id, max_h) {
                     Ok(video) => serde_json::to_value(video)?,

@@ -1,5 +1,4 @@
-# r-dlp 0.2.5 - Surround streams
+# r-dlp 0.3.0 - Fast surround check
 
-- `Resolver::resolve_surround` finds the video's real 5.1 / 7.1 AAC-LC stream for Glyph's spatial audio, and `Audio` now reports the stream's `channels`.
-- Normal resolution still returns only mono / stereo, so a 5.1 stream never replaces the ordinary audio.
-
+- New `surround` request in `r-dlp serve` (and `Resolver::surround_channels`): tells in one quick player call whether a video has a real 5.1 / 7.1 stream. Glyph's spatial audio check uses it instead of yt-dlp, so it is many times faster.
+- Fixed: `resolve_surround` now really finds 5.1 streams (they are only listed for the Android VR client).
