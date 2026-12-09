@@ -9,7 +9,7 @@ release key (`release-key.pub`).
 | Version | Supported |
 | --- | --- |
 | Latest release (`0.2.x`) / `main` | Yes |
-| Older releases | No — update to the latest release |
+| Older releases | No, update to the latest release |
 
 ## Reporting a vulnerability
 
