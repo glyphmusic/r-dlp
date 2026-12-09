@@ -78,6 +78,8 @@ pub struct Audio {
     pub format_id: u64,
     pub mime_type: String,
     pub bitrate: u64,
+    /// Audio channels of the stream (2 = stereo, 6 = 5.1).
+    pub channels: u32,
     pub duration_seconds: Option<f64>,
 }
 
@@ -150,6 +152,23 @@ impl Resolver {
             "https://www.youtube.com/sw.js_data",
             "https://www.youtube.com/watch",
         )
+    }
+
+    /// Resolve the video's multichannel (5.1 / 7.1) AAC-LC audio stream, if it
+    /// has one. Fails when the video offers only stereo.
+    pub fn resolve_surround(&self, input: &str) -> Result<Audio, Error> {
+        self.resolve_surround_with_timeout(input, Duration::from_secs(8))
+    }
+
+    pub fn resolve_surround_with_timeout(&self, input: &str, timeout: Duration) -> Result<Audio, Error> {
+        let (id, info) = self.fetch_player_at(
+            input,
+            timeout,
+            "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            "https://www.youtube.com/sw.js_data",
+            "https://www.youtube.com/watch",
+        )?;
+        select_audio_with(&id, &info, true)
     }
 
     /// Resolve playable H.264 MP4 video stream(s) + matching AAC audio in one
@@ -425,6 +444,17 @@ fn validate_audio_url(value: &str) -> Result<(), Error> {
 }
 
 fn select_audio(id: &str, info: &Value) -> Result<Audio, Error> {
+    select_audio_with(id, info, false)
+}
+
+fn audio_channels(format: &Value) -> u32 {
+    format["audioChannels"].as_u64().unwrap_or(2) as u32
+}
+
+/// `surround`: only multichannel AAC-LC streams (what common decoders play);
+/// otherwise only mono / stereo streams, so a 5.1 stream with a higher
+/// bitrate is never picked for ordinary playback.
+fn select_audio_with(id: &str, info: &Value, surround: bool) -> Result<Audio, Error> {
     if info["playabilityStatus"]["status"].as_str() != Some("OK") {
         return Err(format!(
             "Unavailable: {}",
@@ -460,6 +490,11 @@ fn select_audio(id: &str, info: &Value) -> Result<Audio, Error> {
                     .as_str()
                     .is_some_and(|u| validate_audio_url(u).is_ok())
                 && f["audioTrack"]["audioIsDefault"].as_bool() != Some(false)
+                && if surround {
+                    audio_channels(f) > 2 && mime.starts_with("audio/mp4;") && mime.contains("mp4a.40.2")
+                } else {
+                    audio_channels(f) <= 2
+                }
         })
         .max_by_key(|f| {
             (
@@ -470,7 +505,7 @@ fn select_audio(id: &str, info: &Value) -> Result<Audio, Error> {
                 f["bitrate"].as_u64().unwrap_or(0),
             )
         })
-        .ok_or("No compatible direct audio; use yt-dlp fallback")?;
+        .ok_or(if surround { "No surround audio" } else { "No compatible direct audio; use yt-dlp fallback" })?;
     Ok(Audio {
         id: id.into(),
         title: info["videoDetails"]["title"].as_str().unwrap_or("").into(),
@@ -478,6 +513,7 @@ fn select_audio(id: &str, info: &Value) -> Result<Audio, Error> {
         format_id: format["itag"].as_u64().ok_or("Missing format ID")?,
         mime_type: format["mimeType"].as_str().unwrap_or("").into(),
         bitrate: format["bitrate"].as_u64().unwrap_or(0),
+        channels: audio_channels(format),
         duration_seconds: format["approxDurationMs"]
             .as_str()
             .and_then(|s| s.parse::<f64>().ok())
@@ -780,6 +816,22 @@ mod tests {
         info["videoDetails"]["isLive"] = json!(false);
         info["videoDetails"]["videoId"] = json!("aaaaaaaaaaa");
         assert!(select_audio("dQw4w9WgXcQ", &info).is_err());
+    }
+
+    #[test]
+    fn keeps_surround_apart_from_stereo() {
+        let info = json!({"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"dQw4w9WgXcQ"},"streamingData":{"adaptiveFormats":[
+            {"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":128000,"audioChannels":2,"url":"https://a.googlevideo.com/a"},
+            {"itag":256,"mimeType":"audio/mp4; codecs=\"mp4a.40.5\"","bitrate":192000,"audioChannels":6,"url":"https://a.googlevideo.com/he"},
+            {"itag":258,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","bitrate":384000,"audioChannels":6,"url":"https://a.googlevideo.com/lc"}
+        ]}});
+        let stereo = select_audio("dQw4w9WgXcQ", &info).unwrap();
+        assert_eq!((stereo.format_id, stereo.channels), (140, 2));
+        let surround = select_audio_with("dQw4w9WgXcQ", &info, true).unwrap();
+        assert_eq!((surround.format_id, surround.channels), (258, 6));
+        let mut only_stereo = info.clone();
+        only_stereo["streamingData"]["adaptiveFormats"] = json!([info["streamingData"]["adaptiveFormats"][0]]);
+        assert!(select_audio_with("dQw4w9WgXcQ", &only_stereo, true).is_err());
     }
 
     #[test]

@@ -1,4 +1,5 @@
-# r-dlp 0.2.4 - Glyph error codes in every answer
+# r-dlp 0.2.5 - Surround streams
 
-- Every error answer in `r-dlp serve` now includes a stable `code` field (`GX-RDLP-NNN`), and the CLI prints the code next to the message, so the app and the companion can show the same short code the docs explain.
-- The new `error_code()` helper maps resolver, network, JSON and argument failures to their code.
+- `Resolver::resolve_surround` finds the video's real 5.1 / 7.1 AAC-LC stream for Glyph's spatial audio, and `Audio` now reports the stream's `channels`.
+- Normal resolution still returns only mono / stereo, so a 5.1 stream never replaces the ordinary audio.
+

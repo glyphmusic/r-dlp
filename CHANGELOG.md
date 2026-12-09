@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.5 - 2026-12-09
+
+### Added
+
+- **Surround streams (`Resolver::resolve_surround`, `resolve_surround_with_timeout`)**: resolves the video's multichannel AAC-LC stream (5.1 / 7.1) for spatial audio, and `Audio` now carries the stream's `channels` count. Ordinary resolution keeps picking mono / stereo formats, so a higher-bitrate 5.1 stream is never used for normal playback.
 
 ## 0.2.4 - 2026-12-02
 
