@@ -10,6 +10,8 @@ Fixes #<issue>
 
 ## How it was tested
 
+<!-- Do not add unnecessary unit tests. Only include new tests for genuinely critical behavior (security, auth, data integrity, protocol, subtle regressions). -->
+
 - <commands you ran and their result>
 - <manual checks, platforms, screenshots>
 - Not tested: <what is missing, or "nothing">

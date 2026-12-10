@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 - 2026-12-10
+
+### Changed
+
+- **Async resolver**: `Resolver` methods (`resolve`, `resolve_surround`, `surround_channels`, `resolve_video`, `warmup`, `verify`) are now async on tokio, and the blocking reqwest client is gone. `r-dlp serve` handles several requests at once, tagged by `req_id`, and a `cancel` request aborts one that is still running.
+- `serve` announces itself with a ready line (version and capabilities) when it starts.
+- Errors now carry a stable `GX-RDLP-NNN` code (`Error::code`), also returned in serve error replies.
+- Release builds abort on panic and the Docker image no longer installs python3.
 ## 0.3.0 - 2026-12-09
 
 ### Added

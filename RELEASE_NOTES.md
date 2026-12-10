@@ -1,4 +1,5 @@
-# r-dlp 0.3.0 - Fast surround check
+# r-dlp 0.3.1 - Concurrent serve
 
-- New `surround` request in `r-dlp serve` (and `Resolver::surround_channels`): tells in one quick player call whether a video has a real 5.1 / 7.1 stream. Glyph's spatial audio check uses it instead of yt-dlp, so it is many times faster.
-- Fixed: `resolve_surround` now really finds 5.1 streams (they are only listed for the Android VR client).
+- `r-dlp serve` now runs requests concurrently (async, tagged by `req_id`) and supports cancelling a running request, so one slow lookup no longer blocks the others.
+- Prints a ready line with version and capabilities on start, and errors carry stable `GX-RDLP-NNN` codes.
+- Smaller, leaner build: no python3 in the Docker image.
