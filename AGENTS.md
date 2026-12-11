@@ -1,3 +1,7 @@
+# Releases
+
+In the Glyph workspace, read [PUBLISH.md](../PUBLISH.md) before releasing or deploying. Start independent tasks together and use CI for routine tests.
+
 # Pull requests
 
 Before opening a pull request, read https://docs.glyph.my/contributing/pull-requests

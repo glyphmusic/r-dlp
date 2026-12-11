@@ -1,0 +1,77 @@
+name: Build release artifacts
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to package. Leave empty to warm dependencies only.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Keep release optimization, but avoid whole-program linking on every tag.
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        id: rust_cache
+        with:
+          shared-key: release-cgu16-${{ matrix.target }}
+          save-if: ${{ inputs.tag == '' }}
+      - name: Test and build
+        if: inputs.tag != '' || steps.rust_cache.outputs.cache-hit != 'true'
+        run: |
+          cargo test --locked --target ${{ matrix.target }}
+          cargo build --release --locked --target ${{ matrix.target }}
+      - name: Package
+        if: inputs.tag != ''
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          NAME="r-dlp-${VERSION}-${{ matrix.target }}"
+          mkdir -p dist/stage
+          BIN=r-dlp; [ "${{ runner.os }}" = "Windows" ] && BIN=r-dlp.exe
+          test "$(target/${{ matrix.target }}/release/$BIN --version)" = "$VERSION"
+          cp "target/${{ matrix.target }}/release/$BIN" README.md LICENSE dist/stage/
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            (cd dist/stage && 7z a -tzip "../$NAME.zip" . > /dev/null)
+            ASSET="$NAME.zip"
+          else
+            tar -C dist/stage -czf "dist/$NAME.tar.gz" .
+            ASSET="$NAME.tar.gz"
+          fi
+          cd dist
+          if command -v sha256sum >/dev/null; then sha256sum "$ASSET" > "$ASSET.sha256"; else shasum -a 256 "$ASSET" > "$ASSET.sha256"; fi
+      - uses: actions/upload-artifact@v7
+        if: inputs.tag != ''
+        with:
+          compression-level: 0
+          name: release-${{ matrix.target }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.sha256
+          if-no-files-found: error
