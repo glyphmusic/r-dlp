@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3 - 2026-12-14
+
+- Update Serde to 1.0.230 and refresh the Windows dependency lock.
+
 ## 0.3.2 - 2026-12-14
 
 - Release builds reuse the same build steps as cache warming and run Rust code generation in parallel. Resolver behavior is unchanged.
