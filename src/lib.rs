@@ -175,7 +175,7 @@ pub struct Audio {
     /// Audio channels of the stream (2 = stereo, 6 = 5.1).
     pub channels: u32,
     pub duration_seconds: Option<f64>,
-    #[serde(skip)]
+    /// User-Agent required when consuming the signed stream URL.
     pub user_agent: &'static str,
 }
 
